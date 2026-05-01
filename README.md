@@ -68,6 +68,13 @@ For service principal auth, set all of:
 
 ## Usage
 
+Run through the current Python interpreter without relying on an installed script path:
+
+```bash
+python main.py show-azure-context
+python main.py test-connection
+```
+
 List classification definitions:
 
 ```bash
@@ -90,6 +97,22 @@ If you want to use your local Azure login first:
 
 ```bash
 az login
+.venv/bin/purview-dataup show-azure-context
+.venv/bin/purview-dataup test-connection
+```
+
+On Windows PowerShell, using `main.py` is usually simpler than calling the generated `.exe`:
+
+```powershell
+python .\main.py show-azure-context
+python .\main.py test-connection
+python .\main.py list-classification-defs
+```
+
+If you prefer the installed entry point, you can still use:
+
+```powershell
+purview-dataup show-azure-context
 .venv/bin/purview-dataup show-azure-context
 .venv/bin/purview-dataup test-connection
 ```

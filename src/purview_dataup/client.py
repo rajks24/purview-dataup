@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from typing import Any
 
@@ -87,19 +88,21 @@ class PurviewService:
                 "client_id": self._settings.client_id,
             }
 
-        try:
-            completed = subprocess.run(
-                ["az", "account", "show", "--output", "json"],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-        except FileNotFoundError:
+        az_executable = find_azure_cli()
+        if az_executable is None:
             return {
                 "ok": False,
                 "auth_mode": self._settings.auth_mode,
                 "message": "Azure CLI is not installed or not found on PATH.",
             }
+
+        try:
+            completed = subprocess.run(
+                [az_executable, "account", "show", "--output", "json"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
         except subprocess.CalledProcessError as exc:
             detail = (exc.stderr or exc.stdout or str(exc)).strip()
             return {
@@ -153,6 +156,14 @@ def build_credential(settings: PurviewSettings) -> TokenCredential:
             client_secret=settings.client_secret,
         )
     return AzureCliCredential(tenant_id=settings.tenant_id)
+
+
+def find_azure_cli() -> str | None:
+    for candidate in ("az.cmd", "az.exe", "az"):
+        path = shutil.which(candidate)
+        if path:
+            return path
+    return None
 
 
 def serialize(value: Any) -> Any:
