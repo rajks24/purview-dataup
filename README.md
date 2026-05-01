@@ -15,6 +15,7 @@ Small Python CLI project for connecting to Microsoft Purview and reading classif
 - Searches for assets tagged with a given classification
 - Fetches the full entity payload for a specific asset GUID
 - Fetches classifications attached to an entity GUID
+- Writes folder-based classification reports for offline review
 - Optionally runs a catalog search
 
 ## Supported endpoint format
@@ -142,6 +143,13 @@ python main.py inspect-classification MICROSOFT.PERSONAL.EMAIL
 python main.py inspect-classification MICROSOFT.PERSONAL.EMAIL --asset-limit 10 --include-entity-details
 ```
 
+Write a classification report to a folder:
+
+```bash
+python main.py classification-report MICROSOFT.PERSONAL.EMAIL
+python main.py classification-report MICROSOFT.PERSONAL.EMAIL --asset-limit 50 --output-dir reports/email-report
+```
+
 Search assets by classification:
 
 ```bash
@@ -167,6 +175,29 @@ Get classifications applied to an entity:
 3. Review the returned definition details such as description, super types, entity types, and attributes.
 4. Review the sample assets using that classification and copy a returned asset GUID if you need deeper inspection.
 5. Run `python main.py get-entity <guid>` or `python main.py get-entity-classifications <guid>` for asset-level details.
+6. Run `python main.py classification-report <name>` when you want a folder you can review outside the terminal.
+
+## Classification report output
+
+`classification-report` writes a report folder containing:
+
+- `report.json`: consolidated report with definition, usage summary, sample assets, entity details, and classifications on those entities
+- `definition.json`: raw classification definition
+- `classification-summary.json`: simplified classification profile
+- `classification-summary.csv`: flattened classification profile for spreadsheets
+- `usage-summary.json`: matched asset count and facets such as asset type and entity type
+- `sample-assets.json`: sample assets returned by search
+- `sample-assets.csv`: flattened asset search results
+- `entity-reports.csv`: one row per sample asset with entity/classification retrieval status
+- `facet-asset-type.csv`: facet counts by asset type
+- `facet-entity-type.csv`: facet counts by entity type
+- `facet-label.csv`: facet counts by label
+- `facet-term.csv`: facet counts by glossary term
+- `entities/*.json`: one file per returned asset, including:
+  - asset search hit
+  - full entity payload
+  - classifications on that entity
+  - any per-entity retrieval errors
 
 Search the catalog:
 

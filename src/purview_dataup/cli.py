@@ -37,6 +37,12 @@ def main() -> None:
                 asset_limit=args.asset_limit,
                 include_entity_details=args.include_entity_details,
             )
+        elif args.command == "classification-report":
+            payload = service.build_classification_report(
+                args.name,
+                asset_limit=args.asset_limit,
+                output_dir=args.output_dir,
+            )
         elif args.command == "list-classification-defs":
             payload = service.list_classification_definitions()
         elif args.command == "get-classification-def":
@@ -114,6 +120,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also fetch the full entity payload for each returned sample asset.",
     )
     inspect_classification.add_argument("--output", help="Write JSON output to a file.")
+
+    classification_report = subparsers.add_parser(
+        "classification-report",
+        help="Write a folder-based report for one classification and its sample asset usage.",
+    )
+    classification_report.add_argument("name", help="Purview classification name.")
+    classification_report.add_argument(
+        "--asset-limit",
+        type=int,
+        default=25,
+        help="Maximum number of sample assets to include in the report.",
+    )
+    classification_report.add_argument(
+        "--output-dir",
+        help="Directory where the report folder should be written. Defaults to reports/<classification-name>.",
+    )
+    classification_report.add_argument("--output", help="Write the command result JSON to a file.")
 
     list_defs = subparsers.add_parser(
         "list-classification-defs",
