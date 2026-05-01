@@ -33,6 +33,34 @@ class PurviewService:
         response = self._datamap.type_definition.get(type="CLASSIFICATION")
         return serialize(response)
 
+    def list_classification_inventory(
+        self,
+        *,
+        name_contains: str | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        headers = self._datamap.type_definition.get_headers(type="CLASSIFICATION")
+        items = [serialize(header) for header in headers]
+
+        if name_contains:
+            needle = name_contains.casefold()
+            items = [
+                item
+                for item in items
+                if needle in str(item.get("name", "")).casefold()
+            ]
+
+        items.sort(key=lambda item: str(item.get("name", "")).casefold())
+
+        if limit is not None:
+            items = items[:limit]
+
+        return {
+            "base_url": self._settings.base_url,
+            "total": len(items),
+            "items": [classification_summary(item) for item in items],
+        }
+
     def test_connection(self) -> dict[str, Any]:
         result: dict[str, Any] = {
             "ok": False,
@@ -129,8 +157,76 @@ class PurviewService:
         response = self._datamap.type_definition.get_classification_by_name(name)
         return serialize(response)
 
+    def inspect_classification(
+        self,
+        name: str,
+        *,
+        asset_limit: int = 25,
+        include_entity_details: bool = False,
+    ) -> dict[str, Any]:
+        definition = self.get_classification_definition(name)
+        usage = self._catalog.discovery.query(
+            search_request={
+                "keywords": None,
+                "limit": asset_limit,
+                "filter": {
+                    "classification": name,
+                },
+                "facets": [
+                    {"facet": "assetType", "count": 10},
+                    {"facet": "entityType", "count": 10},
+                    {"facet": "label", "count": 10},
+                    {"facet": "term", "count": 10},
+                ],
+            }
+        )
+        usage_payload = serialize(usage)
+        assets = usage_payload.get("value", []) or []
+
+        if include_entity_details:
+            detailed_assets: list[dict[str, Any]] = []
+            for asset in assets:
+                guid = asset.get("id")
+                if not guid:
+                    detailed_assets.append(asset)
+                    continue
+                try:
+                    entity = self.get_entity_details(guid)
+                except HttpResponseError as exc:
+                    detailed_assets.append(
+                        {
+                            "asset": asset,
+                            "entity_error": exc.message or str(exc),
+                        }
+                    )
+                    continue
+                detailed_assets.append(
+                    {
+                        "asset": asset,
+                        "entity": entity,
+                    }
+                )
+        else:
+            detailed_assets = assets
+
+        return {
+            "classification": classification_profile(definition),
+            "definition": definition,
+            "usage_summary": {
+                "matched_assets": usage_payload.get("@search.count"),
+                "count_is_approximate": usage_payload.get("@search.count.approximate"),
+                "continuation_token": usage_payload.get("continuationToken"),
+                "facets": usage_payload.get("@search.facets"),
+            },
+            "assets": detailed_assets,
+        }
+
     def get_entity_classifications(self, guid: str) -> dict[str, Any]:
         response = self._datamap.entity.get_classifications(guid)
+        return serialize(response)
+
+    def get_entity_details(self, guid: str) -> dict[str, Any]:
+        response = self._datamap.entity.get(guid, min_ext_info=False, ignore_relationships=False)
         return serialize(response)
 
     def search_catalog(self, keywords: str, limit: int = 25) -> dict[str, Any]:
@@ -138,6 +234,29 @@ class PurviewService:
             search_request={
                 "keywords": keywords,
                 "limit": limit,
+            }
+        )
+        return serialize(response)
+
+    def search_assets_by_classification(
+        self,
+        classification_name: str,
+        *,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        response = self._catalog.discovery.query(
+            search_request={
+                "keywords": None,
+                "limit": limit,
+                "filter": {
+                    "classification": classification_name,
+                },
+                "facets": [
+                    {"facet": "assetType", "count": 10},
+                    {"facet": "entityType", "count": 10},
+                    {"facet": "label", "count": 10},
+                    {"facet": "term", "count": 10},
+                ],
             }
         )
         return serialize(response)
@@ -164,6 +283,30 @@ def find_azure_cli() -> str | None:
         if path:
             return path
     return None
+
+
+def classification_summary(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "guid": item.get("guid"),
+        "name": item.get("name"),
+        "category": item.get("category"),
+        "service_type": item.get("serviceType"),
+        "type_version": item.get("typeVersion"),
+    }
+
+
+def classification_profile(definition: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "guid": definition.get("guid"),
+        "name": definition.get("name"),
+        "description": definition.get("description"),
+        "super_types": sorted((definition.get("superTypes") or {}).keys()),
+        "service_type": definition.get("serviceType"),
+        "type_version": definition.get("typeVersion"),
+        "entity_types": definition.get("entityTypes"),
+        "attribute_count": len(definition.get("attributeDefs") or []),
+        "options": definition.get("options"),
+    }
 
 
 def serialize(value: Any) -> Any:

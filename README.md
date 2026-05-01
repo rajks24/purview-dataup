@@ -9,7 +9,11 @@ Small Python CLI project for connecting to Microsoft Purview and reading classif
   - service principal credentials from `.env`
 - Connects to Microsoft Purview using the Python SDK
 - Lists classification definitions stored in Purview
+- Lists classification inventory summaries for easier discovery
 - Fetches one classification definition by name
+- Inspects one classification together with sample asset usage
+- Searches for assets tagged with a given classification
+- Fetches the full entity payload for a specific asset GUID
 - Fetches classifications attached to an entity GUID
 - Optionally runs a catalog search
 
@@ -106,6 +110,7 @@ On Windows PowerShell, using `main.py` is usually simpler than calling the gener
 ```powershell
 python .\main.py show-azure-context
 python .\main.py test-connection
+python .\main.py discover-classifications
 python .\main.py list-classification-defs
 ```
 
@@ -123,11 +128,45 @@ Get one classification definition by name:
 .venv/bin/purview-dataup get-classification-def MICROSOFT.PERSONAL.EMAIL
 ```
 
+Discover available classification names first:
+
+```bash
+python main.py discover-classifications
+python main.py discover-classifications --name-contains email
+```
+
+Inspect one classification and see sample assets using it:
+
+```bash
+python main.py inspect-classification MICROSOFT.PERSONAL.EMAIL
+python main.py inspect-classification MICROSOFT.PERSONAL.EMAIL --asset-limit 10 --include-entity-details
+```
+
+Search assets by classification:
+
+```bash
+python main.py search-assets-by-classification MICROSOFT.PERSONAL.EMAIL
+```
+
+Get the full entity for one asset GUID returned by search:
+
+```bash
+python main.py get-entity <entity-guid>
+```
+
 Get classifications applied to an entity:
 
 ```bash
 .venv/bin/purview-dataup get-entity-classifications <entity-guid>
 ```
+
+## Suggested workflow for classifications
+
+1. Run `python main.py discover-classifications` to see what classification names exist in your Purview account.
+2. Pick one classification name and run `python main.py inspect-classification <name>`.
+3. Review the returned definition details such as description, super types, entity types, and attributes.
+4. Review the sample assets using that classification and copy a returned asset GUID if you need deeper inspection.
+5. Run `python main.py get-entity <guid>` or `python main.py get-entity-classifications <guid>` for asset-level details.
 
 Search the catalog:
 
