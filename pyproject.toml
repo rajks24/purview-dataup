@@ -9,7 +9,7 @@ description = "Python CLI for accessing Microsoft Purview classifications with t
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
 dependencies = [
-  "azure-identity>=1.25.3",
+  "azure-identity>=1.17.1,<2.0.0",
   "azure-purview-catalog==1.0.0b4",
   "azure-purview-datamap==1.0.0b2",
   "python-dotenv>=1.0.1",
