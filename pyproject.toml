@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "purview-dataup"
+version = "0.1.0"
+description = "Python CLI for accessing Microsoft Purview classifications with the Purview SDK."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "azure-identity>=1.25.3",
+  "azure-purview-catalog==1.0.0b4",
+  "azure-purview-datamap==1.0.0b2",
+  "python-dotenv>=1.0.1",
+]
+
+[project.scripts]
+purview-dataup = "purview_dataup.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
