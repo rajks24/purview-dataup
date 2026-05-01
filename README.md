@@ -1,10 +1,12 @@
 # purview-dataup
 
-Small Python CLI project for connecting to Microsoft Purview with a service principal and reading classification metadata from the Purview Data Map.
+Small Python CLI project for connecting to Microsoft Purview and reading classification metadata from the Purview Data Map.
 
 ## What this project does
 
-- Authenticates with `tenant_id`, `client_id`, and `client_secret`
+- Authenticates with either:
+  - local `az login`
+  - service principal credentials from `.env`
 - Connects to Microsoft Purview using the Python SDK
 - Lists classification definitions stored in Purview
 - Fetches one classification definition by name
@@ -26,11 +28,12 @@ This project is focused on catalog and Data Map access for classifications, not 
 
 - Python 3.10 to 3.12 recommended
 - A Microsoft Purview account
-- A Microsoft Entra application with:
-  - tenant ID
-  - client ID
-  - client secret
 - Purview roles such as `Data Reader` or `Data Curator`, depending on the operations you need
+
+For authentication you can use either:
+
+- Local development: `az login`
+- Automation or non-interactive use: service principal via `PURVIEW_TENANT_ID`, `PURVIEW_CLIENT_ID`, and `PURVIEW_CLIENT_SECRET`
 
 ## Quick start
 
@@ -55,6 +58,14 @@ cp .env.example .env
 
 4. Update `.env` with your Purview values.
 
+For local Azure CLI auth, only `PURVIEW_BASE_URL` is required.
+
+For service principal auth, set all of:
+
+- `PURVIEW_TENANT_ID`
+- `PURVIEW_CLIENT_ID`
+- `PURVIEW_CLIENT_SECRET`
+
 ## Usage
 
 List classification definitions:
@@ -66,6 +77,20 @@ List classification definitions:
 Test credentials and endpoint first:
 
 ```bash
+.venv/bin/purview-dataup test-connection
+```
+
+Show the current Azure CLI account context:
+
+```bash
+.venv/bin/purview-dataup show-azure-context
+```
+
+If you want to use your local Azure login first:
+
+```bash
+az login
+.venv/bin/purview-dataup show-azure-context
 .venv/bin/purview-dataup test-connection
 ```
 
@@ -113,3 +138,7 @@ Pretty-print raw JSON to a file:
 
 - The Purview SDK packages are still older beta releases, so newer local Python versions such as 3.14 may fail to install them.
 - If your organization uses the new Purview portal endpoint, keep the exact base URL consistent with your environment.
+- `test-connection` checks two things separately:
+  - authentication to Microsoft Entra ID
+  - authorization to read from the Purview Data Map
+- A `403` from `test-connection` usually means your identity is valid but is missing a Purview collection role such as `Data Reader`.

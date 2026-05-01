@@ -1,22 +1,24 @@
 from __future__ import annotations
 
+import json
+import subprocess
 from typing import Any
 
-from azure.identity import ClientSecretCredential
+from azure.core.credentials import TokenCredential
+from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
+from azure.identity import AzureCliCredential, ClientSecretCredential
 from azure.purview.catalog import PurviewCatalogClient
 from azure.purview.datamap import DataMapClient
 
 from purview_dataup.config import PurviewSettings
 
+PURVIEW_SCOPE = "https://purview.azure.net/.default"
+
 
 class PurviewService:
     def __init__(self, settings: PurviewSettings) -> None:
         self._settings = settings
-        self._credential = ClientSecretCredential(
-            tenant_id=settings.tenant_id,
-            client_id=settings.client_id,
-            client_secret=settings.client_secret,
-        )
+        self._credential = build_credential(settings)
         self._datamap = DataMapClient(
             endpoint=settings.base_url,
             credential=self._credential,
@@ -31,13 +33,93 @@ class PurviewService:
         return serialize(response)
 
     def test_connection(self) -> dict[str, Any]:
-        # Use a small classification-header lookup to validate auth, endpoint, and API reachability.
-        headers = self._datamap.type_definition.get_headers(type="CLASSIFICATION")
+        result: dict[str, Any] = {
+            "ok": False,
+            "base_url": self._settings.base_url,
+            "auth_mode": self._settings.auth_mode,
+        }
+
+        try:
+            token = self._credential.get_token(PURVIEW_SCOPE)
+            result["authenticated"] = True
+            result["token_acquired"] = True
+            result["token_expires_on"] = token.expires_on
+        except ClientAuthenticationError as exc:
+            result["authenticated"] = False
+            result["token_acquired"] = False
+            result["authorized"] = False
+            result["message"] = "Authentication failed."
+            result["detail"] = str(exc)
+            if self._settings.auth_mode == "azure_cli":
+                result["hint"] = "Run 'az login' and ensure you are in the correct tenant/subscription."
+            return result
+
+        try:
+            # A small Data Map request is enough to validate Purview reachability and data-plane access.
+            headers = self._datamap.type_definition.get_headers(type="CLASSIFICATION")
+            result["ok"] = True
+            result["authorized"] = True
+            result["classification_header_count"] = len(headers)
+            result["message"] = "Successfully connected to Microsoft Purview."
+            result["role_check"] = (
+                "Purview data-plane access works. Your identity has at least enough access for this read operation."
+            )
+            return result
+        except HttpResponseError as exc:
+            result["authorized"] = False
+            result["status_code"] = exc.status_code
+            result["message"] = "Authenticated to Microsoft Entra ID, but the Purview API request failed."
+            result["detail"] = exc.message or str(exc)
+            if exc.status_code == 403:
+                result["role_check"] = (
+                    "Your identity is valid, but it likely does not have the required Purview collection role "
+                    "such as Data Reader or Data Curator for this account or collection."
+                )
+            return result
+
+    def show_azure_context(self) -> dict[str, Any]:
+        if self._settings.auth_mode != "azure_cli":
+            return {
+                "ok": True,
+                "auth_mode": self._settings.auth_mode,
+                "message": "Azure CLI context is not used because service principal auth is configured.",
+                "tenant_id": self._settings.tenant_id,
+                "client_id": self._settings.client_id,
+            }
+
+        try:
+            completed = subprocess.run(
+                ["az", "account", "show", "--output", "json"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+        except FileNotFoundError:
+            return {
+                "ok": False,
+                "auth_mode": self._settings.auth_mode,
+                "message": "Azure CLI is not installed or not found on PATH.",
+            }
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or str(exc)).strip()
+            return {
+                "ok": False,
+                "auth_mode": self._settings.auth_mode,
+                "message": "Unable to read Azure CLI account context.",
+                "detail": detail,
+                "hint": "Run 'az login' and select the correct tenant/subscription.",
+            }
+
+        payload = json.loads(completed.stdout)
         return {
             "ok": True,
-            "base_url": self._settings.base_url,
-            "message": "Successfully connected to Microsoft Purview.",
-            "classification_header_count": len(headers),
+            "auth_mode": self._settings.auth_mode,
+            "tenant_id": payload.get("tenantId"),
+            "subscription_id": payload.get("id"),
+            "subscription_name": payload.get("name"),
+            "user": payload.get("user"),
+            "environment_name": payload.get("environmentName"),
+            "is_default": payload.get("isDefault"),
         }
 
     def get_classification_definition(self, name: str) -> dict[str, Any]:
@@ -61,6 +143,16 @@ class PurviewService:
         self._datamap.close()
         self._catalog.close()
         self._credential.close()
+
+
+def build_credential(settings: PurviewSettings) -> TokenCredential:
+    if settings.auth_mode == "service_principal":
+        return ClientSecretCredential(
+            tenant_id=settings.tenant_id,
+            client_id=settings.client_id,
+            client_secret=settings.client_secret,
+        )
+    return AzureCliCredential(tenant_id=settings.tenant_id)
 
 
 def serialize(value: Any) -> Any:

@@ -24,6 +24,8 @@ def main() -> None:
     try:
         if args.command == "test-connection":
             payload = service.test_connection()
+        elif args.command == "show-azure-context":
+            payload = service.show_azure_context()
         elif args.command == "list-classification-defs":
             payload = service.list_classification_definitions()
         elif args.command == "get-classification-def":
@@ -55,6 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate credentials and endpoint with a small Purview SDK request.",
     )
     test_connection.add_argument("--output", help="Write JSON output to a file.")
+
+    show_context = subparsers.add_parser(
+        "show-azure-context",
+        help="Print the current Azure CLI tenant and subscription context.",
+    )
+    show_context.add_argument("--output", help="Write JSON output to a file.")
 
     list_defs = subparsers.add_parser(
         "list-classification-defs",
